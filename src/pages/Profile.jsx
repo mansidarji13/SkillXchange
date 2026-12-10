@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Monitor,
   CheckCircle2,
+  Camera,
 } from "lucide-react";
 import StudentNavbar from "../components/StudentNavbar";
 
@@ -21,6 +22,7 @@ function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -39,6 +41,12 @@ function Profile() {
   });
 
   const [originalProfile, setOriginalProfile] = useState(null);
+  const [stats, setStats] = useState({
+    skills_learning: 0,
+    sessions_completed: 0,
+    exchanges_completed: 0,
+    average_rating: 0,
+  });
 
   const [newTeachSkill, setNewTeachSkill] = useState("");
   const [newLearnSkill, setNewLearnSkill] = useState("");
@@ -109,6 +117,61 @@ function Profile() {
 
         setProfile(loadedProfile);
         setOriginalProfile(loadedProfile);
+        // Set the number of skills the user wants to learn
+        setStats((prev) => ({
+          ...prev,
+          skills_learning: loadedProfile.wantsToLearn.length,
+        }));
+
+        // Fetch completed sessions and received reviews
+        try {
+          const [sessionsResponse, reviewsResponse] = await Promise.all([
+            fetch("http://127.0.0.1:5000/api/sessions/", {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+            }),
+
+            fetch("http://127.0.0.1:5000/api/reviews/my", {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+            }),
+          ]);
+
+          const sessionsData = await sessionsResponse.json();
+          const reviewsData = await reviewsResponse.json();
+
+          if (!sessionsResponse.ok || !reviewsResponse.ok) {
+            throw new Error("Unable to load profile statistics.");
+          }
+
+          // Count completed sessions
+          const completedSessions = (sessionsData.sessions || []).filter(
+            (session) =>
+              session.status?.toLowerCase() === "completed"
+          );
+
+          // Count unique exchanges with completed sessions
+          const completedExchangeIds = new Set(
+            completedSessions.map((session) => session.exchange_id)
+          );
+
+          // Update all statistics
+          setStats({
+            skills_learning: loadedProfile.wantsToLearn.length,
+            sessions_completed: completedSessions.length,
+            exchanges_completed: completedExchangeIds.size,
+            average_rating: Number(reviewsData.average_rating || 0),
+          });
+
+        } catch (statsError) {
+          console.error("Profile statistics error:", statsError);
+        }
 
       } catch (error) {
         console.error("Profile loading error:", error);
@@ -122,7 +185,85 @@ function Profile() {
 
     fetchProfile();
   }, []);
+  // Upload profile picture to Flask backend
+  const handleProfileImageUpload = async (event) => {
+    const file = event.target.files[0];
 
+    if (!file) return;
+
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Please select a PNG, JPG, JPEG or WEBP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size must not exceed 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+
+    try {
+      setUploadingImage(true);
+      setError("");
+      setSuccess("");
+
+      const formData = new FormData();
+      formData.append("image", file);
+
+      const response = await fetch(
+        "http://127.0.0.1:5000/api/profile/me/image",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to upload profile picture."
+        );
+      }
+
+      setProfile((prev) => ({
+        ...prev,
+        profileImage: data.profile_image,
+      }));
+
+      setOriginalProfile((prev) =>
+        prev
+          ? { ...prev, profileImage: data.profile_image }
+          : prev
+      );
+
+      setSuccess("Profile picture uploaded successfully.");
+
+    } catch (error) {
+      console.error("Image upload error:", error);
+      setError(error.message || "Image upload failed.");
+    } finally {
+      setUploadingImage(false);
+      event.target.value = "";
+    }
+  };
   const handleChange = (field, value) => {
     setProfile((prev) => ({
       ...prev,
@@ -261,6 +402,12 @@ function Profile() {
 
       setProfile(updatedFrontendProfile);
       setOriginalProfile(updatedFrontendProfile);
+
+      setStats((prev) => ({
+        ...prev,
+        skills_learning: updatedFrontendProfile.wantsToLearn.length,
+      }));
+
       setIsEditing(false);
       setSuccess("Profile updated successfully.");
 
@@ -332,15 +479,24 @@ function Profile() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={saving}
+                  disabled={saving || uploadingImage}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition hover:-translate-y-0.5 hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Save size={17} />
-                  {saving ? "Saving..." : "Save Changes"}
+                  {uploadingImage
+                    ? "Uploading..."
+                    : saving
+                    ? "Saving..."
+                    : "Save Changes"}
                 </button>
               </div>
             )}
           </div>
+          {uploadingImage && (
+            <p className="mt-3 text-sm font-medium text-violet-600">
+              Uploading profile picture...
+            </p>
+          )}
         </section>
 
         {/* Profile Header */}
@@ -352,8 +508,45 @@ function Profile() {
             <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
               {/* Avatar + Basic Info */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border-4 border-white bg-gradient-to-br from-violet-500 to-fuchsia-500 text-3xl font-black text-white shadow-lg sm:h-28 sm:w-28 sm:text-4xl">
-                  {profile.name.charAt(0).toUpperCase()}
+                <div className="relative h-24 w-24 shrink-0 sm:h-28 sm:w-28">
+
+                  {/* Profile Picture */}
+                  <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-gradient-to-br from-violet-500 to-fuchsia-500 text-3xl font-black text-white shadow-lg sm:text-4xl">
+
+                    {profile.profileImage ? (
+                      <img
+                        src={`http://127.0.0.1:5000${profile.profileImage}`}
+                        alt="Profile"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      profile.name.charAt(0).toUpperCase()
+                    )}
+
+                  </div>
+
+                  {/* Upload Button */}
+                  {isEditing && (
+                    <>
+                      <label
+                        htmlFor="profile-image-upload"
+                        className="absolute bottom-0 right-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-violet-600 text-white shadow-md transition hover:bg-violet-700"
+                        title="Change profile picture"
+                      >
+                        <Camera size={17} />
+                      </label>
+
+                      <input
+                        id="profile-image-upload"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleProfileImageUpload}
+                        disabled={uploadingImage}
+                        className="hidden"
+                      />
+                    </>
+                  )}
+
                 </div>
 
                 <div className="pb-1">
@@ -387,7 +580,7 @@ function Profile() {
 
                 <div>
                   <p className="text-lg font-black text-slate-900">
-                    4.8
+                    {stats.average_rating.toFixed(1)}
                   </p>
 
                   <p className="text-xs text-slate-500">
@@ -399,6 +592,19 @@ function Profile() {
           </div>
         </section>
 
+        {/* Success and Error Messages */}
+        {(error || success) && (
+          <div
+            className={`mt-4 rounded-xl px-4 py-3 text-sm font-medium ${
+              error
+                ? "bg-red-50 text-red-600"
+                : "bg-green-50 text-green-700"
+            }`}
+          >
+            {error || success}
+          </div>
+        )}
+
         {/* Stats */}
         <section className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -407,7 +613,7 @@ function Profile() {
             </div>
 
             <p className="mt-4 text-2xl font-black">
-              12
+              {stats.skills_learning}
             </p>
 
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
@@ -421,7 +627,7 @@ function Profile() {
             </div>
 
             <p className="mt-4 text-2xl font-black">
-              8
+              {stats.sessions_completed}
             </p>
 
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
@@ -435,7 +641,7 @@ function Profile() {
             </div>
 
             <p className="mt-4 text-2xl font-black">
-              7
+              {stats.exchanges_completed}
             </p>
 
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
@@ -449,7 +655,7 @@ function Profile() {
             </div>
 
             <p className="mt-4 text-2xl font-black">
-              4.8
+              {stats.average_rating.toFixed(1)}
             </p>
 
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">

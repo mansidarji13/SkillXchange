@@ -157,14 +157,14 @@ function Login() {
         <div className="flex items-center gap-4 py-2">
           <div className="h-px flex-1 bg-white/10" />
 
-          <span className="text-xs text-slate-500">
+          {/* <span className="text-xs text-slate-500">
             OR
-          </span>
+          </span> */}
 
           <div className="h-px flex-1 bg-white/10" />
         </div>
 
-        {/* GitHub */}
+        {/* GitHub
         <button
           type="button"
           className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-white/10"
@@ -172,7 +172,7 @@ function Login() {
           <span className="text-base font-bold">GH</span>
 
           Continue with GitHub
-        </button>
+        </button> */}
 
         {/* Signup */}
         <p className="pt-2 text-center text-sm text-slate-400">

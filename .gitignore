@@ -38,3 +38,7 @@ venv/
 
 # SQLite database
 *.sqlite3
+
+# User uploaded profile images
+backend/app/uploads/*
+!backend/app/uploads/.gitkeep

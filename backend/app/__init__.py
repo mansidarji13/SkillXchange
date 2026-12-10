@@ -26,6 +26,27 @@ def create_app():
     from .routes.auth_routes import auth_bp
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
 
+    from .routes.skill_routes import skill_bp
+    app.register_blueprint(skill_bp, url_prefix="/api/skills")
+
+    from .routes.exchange_routes import exchange_bp
+    app.register_blueprint(exchange_bp, url_prefix="/api/exchanges")
+
+    from .routes.dashboard_routes import dashboard_bp
+    app.register_blueprint(dashboard_bp, url_prefix="/api/dashboard")
+
+    from .routes.message_routes import message_bp
+    app.register_blueprint(message_bp, url_prefix="/api/messages")
+
+    from .routes.sessions_routes import sessions_bp
+    app.register_blueprint(sessions_bp, url_prefix="/api/sessions")
+
+    from .routes.review_routes import review_bp
+    app.register_blueprint(review_bp, url_prefix="/api/reviews")
+
+    from .routes.notification_routes import notification_bp
+    app.register_blueprint(notification_bp, url_prefix="/api/notifications")
+
     @app.route("/")
     def home():
         return {

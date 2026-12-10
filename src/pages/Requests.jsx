@@ -1,489 +1,423 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import {
   Check,
   X,
   Clock,
-  Star,
   MessageCircle,
   ArrowRight,
   Inbox,
   Send,
+  RefreshCw,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
-const incomingRequests = [
-  {
-    id: 1,
-    name: "Aarav Patel",
-    initials: "AP",
-    skill: "Python Programming",
-    offeredSkill: "UI/UX Design",
-    rating: "4.9",
-    message:
-      "Hi Mansi! I'd love to learn UI/UX Design from you. I can help you with Python and Django in return.",
-    time: "2 hours ago",
-  },
-  {
-    id: 2,
-    name: "Riya Shah",
-    initials: "RS",
-    skill: "UI/UX Design",
-    offeredSkill: "Python Programming",
-    rating: "4.8",
-    message:
-      "I'd love to exchange skills with you. I can teach you UI/UX fundamentals and design systems.",
-    time: "Yesterday",
-  },
-  {
-    id: 3,
-    name: "Dev Mehta",
-    initials: "DM",
-    skill: "React Development",
-    offeredSkill: "Graphic Design",
-    rating: "4.9",
-    message:
-      "Looking forward to learning graphic design while sharing my React development experience.",
-    time: "2 days ago",
-  },
-];
+const API_URL = "http://127.0.0.1:5000/api/exchanges";
 
-const initialSentRequests = [
-  {
-    id: 4,
-    name: "Karan Joshi",
-    initials: "KJ",
-    skill: "Graphic Design",
-    offeredSkill: "Digital Marketing",
-    status: "Pending",
-    time: "Today",
-  },
-  {
-    id: 5,
-    name: "Neha Shah",
-    initials: "NS",
-    skill: "Digital Marketing",
-    offeredSkill: "Web Development",
-    status: "Accepted",
-    time: "Yesterday",
-  },
-  {
-    id: 6,
-    name: "Ananya Patel",
-    initials: "AP",
-    skill: "Communication Skills",
-    offeredSkill: "UI/UX Design",
-    status: "Rejected",
-    time: "3 days ago",
-  },
-];
-import StudentNavbar from "../components/StudentNavbar";
 function Requests() {
   const [activeTab, setActiveTab] = useState("incoming");
-  const [requests, setRequests] = useState(incomingRequests);
-  const [sentRequests] = useState(initialSentRequests);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [sentRequests, setSentRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
 
-  const [requestStatus, setRequestStatus] = useState({});
+  const fetchRequests = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-  const handleAccept = (id) => {
-    setRequestStatus((previous) => ({
-      ...previous,
-      [id]: "Accepted",
-    }));
+      const token = localStorage.getItem("access_token");
+
+      if (!token) {
+        throw new Error("Please log in to view your requests.");
+      }
+
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
+
+      const [incomingResponse, sentResponse] = await Promise.all([
+        fetch(`${API_URL}/incoming`, { headers }),
+        fetch(`${API_URL}/sent`, { headers }),
+      ]);
+
+      const incomingData = await incomingResponse.json();
+      const sentData = await sentResponse.json();
+
+      if (!incomingResponse.ok) {
+        throw new Error(
+          incomingData.message || "Unable to load incoming requests."
+        );
+      }
+
+      if (!sentResponse.ok) {
+        throw new Error(
+          sentData.message || "Unable to load sent requests."
+        );
+      }
+
+      setIncomingRequests(incomingData.requests || []);
+      setSentRequests(sentData.requests || []);
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleReject = (id) => {
-    setRequestStatus((previous) => ({
-      ...previous,
-      [id]: "Rejected",
-    }));
+  useEffect(() => {
+    fetchRequests();
+  }, []);
+
+  const handleRequestAction = async (exchangeId, status) => {
+    try {
+      setUpdatingId(exchangeId);
+
+      const token = localStorage.getItem("access_token");
+
+      const response = await fetch(`${API_URL}/${exchangeId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || `Unable to ${status.toLowerCase()} request.`
+        );
+      }
+
+      await fetchRequests();
+    } catch (err) {
+      alert(err.message || "Something went wrong.");
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
-  const visibleIncomingRequests = requests.filter(
-    (request) => !requestStatus[request.id]
-  );
+  const getStatusStyle = (status) => {
+    switch (status?.toLowerCase()) {
+      case "accepted":
+        return "bg-green-100 text-green-700";
+      case "rejected":
+        return "bg-red-100 text-red-700";
+      default:
+        return "bg-yellow-100 text-yellow-700";
+    }
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return "Recently";
+
+    const date = new Date(dateString);
+
+    if (Number.isNaN(date.getTime())) return "Recently";
+
+    return date.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const displayedRequests =
+    activeTab === "incoming" ? incomingRequests : sentRequests;
+
+  const pendingIncomingCount = incomingRequests.filter(
+    (request) => request.status?.toLowerCase() === "pending"
+  ).length;
 
   return (
-    <div className="min-h-screen bg-[#f8f7fc] text-slate-900">
-      <StudentNavbar />
-      {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-5 py-6 sm:px-8 lg:px-10">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-violet-600">
-                SkillXchange
-              </p>
+    <div className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl">
 
-              <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
-                Requests
-              </h1>
+        {/* Page Header */}
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">
+              Exchange Requests
+            </h1>
+            <p className="mt-2 text-gray-600">
+              Manage your incoming and sent skill exchange requests.
+            </p>
+          </div>
 
-              <p className="mt-2 text-sm leading-6 text-slate-500 sm:text-base">
-                Manage your skill exchange requests and connect with
-                other learners.
-              </p>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/messages"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-200 px-5 py-3 font-medium text-indigo-600 transition hover:bg-indigo-50"
+            >
+              <MessageCircle size={18} />
+              Messages
+            </Link>
 
-            {/* Request Summary */}
-            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                <Inbox size={20} />
-              </div>
-
-              <div>
-                <p className="text-xs text-slate-500">
-                  Pending requests
-                </p>
-
-                <p className="text-lg font-bold text-slate-900">
-                  {visibleIncomingRequests.length}
-                </p>
-              </div>
-            </div>
+            <Link
+              to="/browse-skills"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white transition hover:bg-indigo-700"
+            >
+              Browse Skills
+              <ArrowRight size={18} />
+            </Link>
           </div>
         </div>
-      </header>
 
-      {/* Main */}
-      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10 lg:px-10 lg:py-12">
-        {/* Tabs */}
-        <div className="flex w-full rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:w-fit">
-          <button
-            type="button"
-            onClick={() => setActiveTab("incoming")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition sm:flex-none ${
-              activeTab === "incoming"
-                ? "bg-violet-600 text-white shadow-md shadow-violet-600/20"
-                : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-            }`}
-          >
-            <Inbox size={17} />
-            Incoming
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
+        {/* Request Tabs */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-gray-200">
+          <div className="flex gap-6">
+            <button
+              onClick={() => setActiveTab("incoming")}
+              className={`flex items-center gap-2 border-b-2 px-2 pb-4 font-semibold transition ${
                 activeTab === "incoming"
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-500"
+                  ? "border-indigo-600 text-indigo-600"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
               }`}
             >
-              {visibleIncomingRequests.length}
-            </span>
-          </button>
+              <Inbox size={18} />
+              Incoming
+              {pendingIncomingCount > 0 && (
+                <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700">
+                  {pendingIncomingCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab("sent")}
+              className={`flex items-center gap-2 border-b-2 px-2 pb-4 font-semibold transition ${
+                activeTab === "sent"
+                  ? "border-indigo-600 text-indigo-600"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              <Send size={18} />
+              Sent
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
+                {sentRequests.length}
+              </span>
+            </button>
+          </div>
 
           <button
-            type="button"
-            onClick={() => setActiveTab("sent")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition sm:flex-none ${
-              activeTab === "sent"
-                ? "bg-violet-600 text-white shadow-md shadow-violet-600/20"
-                : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-            }`}
+            onClick={fetchRequests}
+            disabled={loading}
+            className="mb-3 inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100 disabled:opacity-50"
           >
-            <Send size={17} />
-            Sent
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                activeTab === "sent"
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-500"
-              }`}
-            >
-              {sentRequests.length}
-            </span>
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            Refresh
           </button>
         </div>
 
-        {/* Incoming Requests */}
-        {activeTab === "incoming" && (
-          <section className="mt-8">
-            <div className="mb-5">
-              <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                Incoming Requests
-              </h2>
+        {/* Loading */}
+        {loading && (
+          <div className="rounded-xl bg-white py-16 text-center shadow-sm">
+            <div className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600" />
+            <p className="text-gray-600">Loading your requests...</p>
+          </div>
+        )}
 
-              <p className="mt-1 text-sm text-slate-500">
-                People who want to exchange skills with you.
-              </p>
+        {/* Error */}
+        {!loading && error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+            <p className="font-medium text-red-700">{error}</p>
+            <button
+              onClick={fetchRequests}
+              className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Try Again
+            </button>
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!loading && !error && displayedRequests.length === 0 && (
+          <div className="rounded-xl bg-white px-6 py-16 text-center shadow-sm">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-50">
+              {activeTab === "incoming" ? (
+                <Inbox size={30} className="text-indigo-500" />
+              ) : (
+                <Send size={30} className="text-indigo-500" />
+              )}
             </div>
 
-            {visibleIncomingRequests.length === 0 ? (
-              <EmptyState
-                icon={Inbox}
-                title="No pending requests"
-                description="You're all caught up! New skill exchange requests will appear here."
-              />
-            ) : (
-              <div className="grid gap-5 lg:grid-cols-2">
-                {visibleIncomingRequests.map((request) => (
-                  <div
-                    key={request.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg sm:p-6"
-                  >
-                    {/* Person */}
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 font-bold text-white">
-                          {request.initials}
-                        </div>
+            <h2 className="text-xl font-semibold text-gray-900">
+              {activeTab === "incoming"
+                ? "No incoming requests yet"
+                : "No sent requests yet"}
+            </h2>
 
-                        <div className="min-w-0">
-                          <h3 className="truncate text-lg font-bold text-slate-900">
-                            {request.name}
+            <p className="mx-auto mt-2 max-w-md text-gray-500">
+              {activeTab === "incoming"
+                ? "When someone sends you a skill exchange request, it will appear here."
+                : "Explore available skills and send an exchange request to get started."}
+            </p>
+
+            {activeTab === "sent" && (
+              <Link
+                to="/browse-skills"
+                className="mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white hover:bg-indigo-700"
+              >
+                Explore Skills
+                <ArrowRight size={18} />
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Request Cards */}
+        {!loading && !error && displayedRequests.length > 0 && (
+          <div className="space-y-5">
+            {displayedRequests.map((request) => {
+              const isIncoming = activeTab === "incoming";
+              const isPending =
+                request.status?.toLowerCase() === "pending";
+              const isAccepted =
+                request.status?.toLowerCase() === "accepted";
+
+              const personName = isIncoming
+                ? request.requester_name
+                : request.receiver_name;
+
+              return (
+                <div
+                  key={request.id}
+                  className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm transition hover:shadow-md sm:p-6"
+                >
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+
+                    {/* Person and Request Details */}
+                    <div className="flex flex-1 gap-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-lg font-bold text-indigo-700">
+                        {personName
+                          ? personName
+                              .split(" ")
+                              .map((part) => part[0])
+                              .join("")
+                              .slice(0, 2)
+                              .toUpperCase()
+                          : "U"}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <h3 className="text-lg font-semibold text-gray-900">
+                            {personName || "Unknown user"}
                           </h3>
 
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <Star
-                              size={15}
-                              className="fill-amber-400 text-amber-400"
-                            />
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(
+                              request.status
+                            )}`}
+                          >
+                            {request.status || "Pending"}
+                          </span>
+                        </div>
 
-                            <span className="text-sm font-semibold text-slate-700">
-                              {request.rating}
-                            </span>
+                        <p className="mt-1 text-sm text-gray-500">
+                          {isIncoming
+                            ? "Sent you an exchange request"
+                            : "You sent an exchange request"}
+                        </p>
 
-                            <span className="text-xs text-slate-400">
-                              rating
-                            </span>
+                        {/* Exchange Skills */}
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <div className="rounded-lg bg-indigo-50 p-3">
+                            <p className="text-xs font-medium uppercase tracking-wide text-indigo-500">
+                              {isIncoming ? "They offer" : "You offer"}
+                            </p>
+                            <p className="mt-1 font-semibold text-gray-900">
+                              {request.skill_offered || "Not specified"}
+                            </p>
+                          </div>
+
+                          <div className="rounded-lg bg-purple-50 p-3">
+                            <p className="text-xs font-medium uppercase tracking-wide text-purple-500">
+                              {isIncoming ? "They want to learn" : "They offer"}
+                            </p>
+                            <p className="mt-1 font-semibold text-gray-900">
+                              {request.skill_requested || "Not specified"}
+                            </p>
                           </div>
                         </div>
-                      </div>
 
-                      <span className="flex items-center gap-1.5 text-xs text-slate-400">
-                        <Clock size={14} />
-                        {request.time}
-                      </span>
-                    </div>
+                        {/* Message */}
+                        {request.message && (
+                          <div className="mt-4 rounded-lg bg-gray-50 p-3">
+                            <div className="mb-1 flex items-center gap-2 text-sm font-medium text-gray-700">
+                              <MessageCircle size={15} />
+                              Message
+                            </div>
+                            <p className="text-sm leading-relaxed text-gray-600">
+                              {request.message}
+                            </p>
+                          </div>
+                        )}
 
-                    {/* Exchange */}
-                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl bg-violet-50 p-4">
-                        <p className="text-xs font-semibold text-violet-600">
-                          Wants to learn
-                        </p>
-
-                        <p className="mt-1.5 font-bold text-slate-900">
-                          {request.skill}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl bg-slate-50 p-4">
-                        <p className="text-xs font-semibold text-slate-500">
-                          Can teach
-                        </p>
-
-                        <p className="mt-1.5 font-bold text-slate-900">
-                          {request.offeredSkill}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Message */}
-                    <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-                      <div className="flex gap-3">
-                        <MessageCircle
-                          size={18}
-                          className="mt-0.5 shrink-0 text-violet-500"
-                        />
-
-                        <p className="text-sm leading-6 text-slate-600">
-                          {request.message}
-                        </p>
+                        {/* Date */}
+                        <div className="mt-4 flex items-center gap-2 text-sm text-gray-400">
+                          <Clock size={15} />
+                          {formatDate(request.created_at)}
+                        </div>
                       </div>
                     </div>
 
                     {/* Actions */}
-                    <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                      <button
-                        type="button"
-                        onClick={() => handleAccept(request.id)}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/15 transition hover:bg-violet-700"
-                      >
-                        <Check size={17} />
-                        Accept Request
-                      </button>
+                    <div className="flex shrink-0 flex-row flex-wrap gap-2 lg:flex-col">
+                      {isIncoming && isPending ? (
+                        <>
+                          <button
+                            onClick={() =>
+                              handleRequestAction(request.id, "Accepted")
+                            }
+                            disabled={updatingId === request.id}
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Check size={17} />
+                            {updatingId === request.id
+                              ? "Updating..."
+                              : "Accept"}
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleReject(request.id)}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <X size={17} />
-                        Reject
-                      </button>
+                          <button
+                            onClick={() =>
+                              handleRequestAction(request.id, "Rejected")
+                            }
+                            disabled={updatingId === request.id}
+                            className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <X size={17} />
+                            Reject
+                          </button>
+                        </>
+                      ) : isAccepted ? (
+                        <Link
+                          to={`/messages/${request.id}`}
+                          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                        >
+                          <MessageCircle size={17} />
+                          Start Conversation
+                          <ArrowRight size={16} />
+                        </Link>
+                      ) : (
+                        <span className="text-sm text-gray-400">
+                          {request.status?.toLowerCase() === "rejected"
+                            ? "Request rejected"
+                            : "Waiting for response"}
+                        </span>
+                      )}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                </div>
+              );
+            })}
+          </div>
         )}
-
-        {/* Sent Requests */}
-        {activeTab === "sent" && (
-          <section className="mt-8">
-            <div className="mb-5">
-              <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                Sent Requests
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Track the skill exchange requests you've sent.
-              </p>
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-2">
-              {sentRequests.map((request) => (
-                <SentRequestCard
-                  key={request.id}
-                  request={request}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Bottom CTA */}
-        <section className="mt-10 overflow-hidden rounded-3xl bg-gradient-to-br from-violet-700 via-purple-700 to-fuchsia-600 p-7 shadow-xl shadow-violet-600/10 sm:p-10">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-violet-200">
-                Keep learning
-              </p>
-
-              <h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-                Looking for another skill?
-              </h2>
-
-              <p className="mt-2 max-w-xl text-sm leading-6 text-violet-100 sm:text-base">
-                Browse the community and find someone who can teach
-                you something new.
-              </p>
-            </div>
-
-            <a
-              href="/browse-skills"
-              className="group flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-violet-700 transition hover:-translate-y-0.5 sm:w-auto"
-            >
-              Browse Skills
-              <ArrowRight
-                size={18}
-                className="transition-transform group-hover:translate-x-1"
-              />
-            </a>
-          </div>
-        </section>
-      </main>
-    </div>
-  );
-}
-
-/* Sent request card */
-function SentRequestCard({ request }) {
-  const statusStyles = {
-    Pending: "bg-amber-50 text-amber-700 border-amber-100",
-    Accepted: "bg-emerald-50 text-emerald-700 border-emerald-100",
-    Rejected: "bg-red-50 text-red-700 border-red-100",
-  };
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 font-bold text-white">
-            {request.initials}
-          </div>
-
-          <div className="min-w-0">
-            <h3 className="truncate text-lg font-bold text-slate-900">
-              {request.name}
-            </h3>
-
-            <p className="mt-1 text-sm text-slate-500">
-              {request.time}
-            </p>
-          </div>
-        </div>
-
-        <span
-          className={`w-fit rounded-full border px-3 py-1.5 text-xs font-semibold ${
-            statusStyles[request.status]
-          }`}
-        >
-          {request.status}
-        </span>
       </div>
-
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-violet-50 p-4">
-          <p className="text-xs font-semibold text-violet-600">
-            You want to learn
-          </p>
-
-          <p className="mt-1.5 font-bold text-slate-900">
-            {request.skill}
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-slate-50 p-4">
-          <p className="text-xs font-semibold text-slate-500">
-            You offered
-          </p>
-
-          <p className="mt-1.5 font-bold text-slate-900">
-            {request.offeredSkill}
-          </p>
-        </div>
-      </div>
-
-      {request.status === "Accepted" && (
-        <button
-          type="button"
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
-        >
-          <MessageCircle size={17} />
-          Start Conversation
-        </button>
-      )}
-
-      {request.status === "Pending" && (
-        <div className="mt-5 flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-700">
-          <Clock size={16} />
-          Waiting for their response.
-        </div>
-      )}
-
-      {request.status === "Rejected" && (
-        <div className="mt-5 flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-600">
-          <X size={16} />
-          This request was declined.
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* Empty state */
-function EmptyState({ icon: Icon, title, description }) {
-  return (
-    <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
-        <Icon size={25} />
-      </div>
-
-      <h3 className="mt-5 text-lg font-bold text-slate-900">
-        {title}
-      </h3>
-
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-        {description}
-      </p>
-
-      <a
-        href="/browse-skills"
-        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
-      >
-        Browse Skills
-        <ArrowRight size={17} />
-      </a>
     </div>
   );
 }

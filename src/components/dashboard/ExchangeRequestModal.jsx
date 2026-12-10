@@ -20,11 +20,76 @@ function ExchangeRequestModal({
     return null;
   }
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
+  
+const handleSubmit = async (event) => {
+  event.preventDefault();
+
+  try {
+    const token = localStorage.getItem("access_token");
+
+    if (!token) {
+      alert("Please log in first.");
+      return;
+    }
+
+    if (!skill.wants_to_learn?.length) {
+      alert("This student has not selected any learning skills.");
+      return;
+    }
+
+    const response = await fetch(
+      "http://127.0.0.1:5000/api/skills/my-teaching-skills",
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Unable to fetch your skills.");
+    }
+
+    if (!data.skills?.length) {
+      alert("Please add a teaching skill to your profile before sending a request.");
+      return;
+    }
+
+    const offeredSkill = data.skills[0];
+    const requestedSkill = skill;
+
+    const createResponse = await fetch(
+      "http://127.0.0.1:5000/api/exchanges/",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          receiver_id: skill.user_id,
+          skill_offered_id: offeredSkill.skill_id,
+          skill_requested_id: requestedSkill.skill_id,
+          message: message.trim(),
+        }),
+      }
+    );
+
+    const result = await createResponse.json();
+
+    if (!createResponse.ok) {
+      throw new Error(result.message || "Unable to send request.");
+    }
 
     setRequestSent(true);
-  };
+
+  } catch (error) {
+    alert(error.message);
+  }
+};
+
 
   const handleClose = () => {
     setMessage("");
@@ -80,7 +145,7 @@ function ExchangeRequestModal({
               </p>
 
               <p className="mt-1 text-sm text-slate-500">
-                You offered: {skill.wantsToLearn}
+                You offered: {skill.wants_to_learn?.[0]?.title || "Your teaching skill"}
               </p>
             </div>
 
@@ -159,8 +224,8 @@ function ExchangeRequestModal({
 
                     <div>
                       <p className="text-sm font-bold text-slate-900">
-                        {skill.wantsToLearn}
-                      </p>
+  {skill.wants_to_learn?.[0]?.title || "Your teaching skill"}
+</p>
 
                       <p className="mt-0.5 text-xs text-slate-500">
                         Suggested based on their learning interest

@@ -9,6 +9,10 @@ import SkillDetails from "./pages/SkillDetails";
 import Requests from "./pages/Requests";
 import Matches from "./pages/Matches";
 import Profile from "./pages/Profile";
+import Messages from "./pages/Messages";
+import Sessions from "./pages/Sessions";
+import Reviews from "./pages/Reviews";
+import Notifications from "./pages/Notifications";
 
 function App() {
   return (
@@ -26,6 +30,11 @@ function App() {
         <Route path="/requests" element={<Requests />} />
         <Route path="/matches" element={<Matches />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/messages" element={<Messages />} />
+        <Route path="/messages/:exchangeId" element={<Messages />} />
+        <Route path="/sessions" element={<Sessions />} />
+        <Route path="/reviews" element={<Reviews />} />
+        <Route path="/notifications" element={<Notifications />} />
       </Routes>
     </BrowserRouter>
   );
